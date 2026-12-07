@@ -32,6 +32,13 @@ function advanceDialog() {
 
 function applyShotPose() {
   if (!IN_SHOT) return;
+  // unknown poses fail soft with a warning, never a half-painted scene:
+  // the kit only ever asks for start, talk, tin, coffee, play or end
+  const KNOWN_SHOTS = ["start", "talk", "tin", "coffee", "play", "end"];
+  if (!KNOWN_SHOTS.includes(pose.shot)) {
+    console.warn("applyShotPose: unknown shot pose", pose.shot);
+    return;
+  }
   S.started = true;
   if (pose.shot === "start") {
     S.dialog = LINES.opening[1];
@@ -43,6 +50,17 @@ function applyShotPose() {
     S.flags.keyTaken = true;
     addToInventory(S, "key");
     S.sariX = 330; S.sariFacing = -1;
+    S.darmaMood = "think";
+    S.dialog = LINES.darmaCoffee[2];
+  } else if (pose.shot === "tin") {
+    // the discovery moment: the biscuit tin stands open on its shelf,
+    // the key still lying inside it, Sari below reaching for it
+    S.flags.coffeeGiven = true;
+    S.flags.tinHintKnown = true;
+    S.flags.metDarma = true;
+    S.flags.tinOpened = true;
+    S.flags.keyTaken = false;
+    S.sariX = 430; S.sariFacing = -1;
     S.darmaMood = "think";
     S.dialog = LINES.darmaCoffee[2];
   } else if (pose.shot === "coffee") {

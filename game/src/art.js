@@ -6,7 +6,9 @@
 
 function drawScene(ctx, S) {
   drawWall(ctx);
-  drawWindow(ctx);
+  // the broadcast is a night broadcast: once the radio is on the air,
+  // the window turns to night (moon + stars) instead of the same dusk
+  drawWindow(ctx, S.flags.broadcastOn);
   drawShelf(ctx, S);
   drawPegboard(ctx);
   drawCalendarAndClock(ctx);
@@ -43,8 +45,48 @@ function drawWall(ctx) {
   }
 }
 
-function drawWindow(ctx) {
+function drawWindow(ctx, night) {
+  // night must be a real boolean: drawScene passes S.flags.broadcastOn,
+  // and a mistyped flag must fail loudly instead of painting the wrong sky
+  if (typeof night !== "boolean") throw new Error("drawWindow: night must be a boolean");
   const x = 56, y = 84, w = 250, h = 300;
+  if (night) {
+    // night variant for the broadcast climax: dark sky, moon, stars
+    const sky = ctx.createLinearGradient(0, y, 0, y + h);
+    sky.addColorStop(0, "#101c3a");
+    sky.addColorStop(1, "#274b73");
+    ctx.fillStyle = sky;
+    ctx.fillRect(x, y, w, h);
+    // crescent moon
+    ctx.fillStyle = "#f5e6b8";
+    ctx.beginPath(); ctx.arc(x + 196, y + 58, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#274b73";
+    ctx.beginPath(); ctx.arc(x + 208, y + 48, 26, 0, Math.PI * 2); ctx.fill();
+    // stars, fixed seed so the pose never flickers
+    const srng = makeRng(99);
+    ctx.fillStyle = "rgba(255,255,230,0.95)";
+    for (let i = 0; i < 22; i++) {
+      const sx = x + 14 + srng() * (w - 28);
+      const sy = y + 14 + srng() * (h - 120);
+      const sr = 1 + srng() * 1.8;
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    }
+    // rooftops and a palm silhouette against the night
+    ctx.fillStyle = "rgba(8,12,26,0.9)";
+    ctx.beginPath();
+    ctx.moveTo(x, y + h - 58); ctx.lineTo(x + 62, y + h - 96); ctx.lineTo(x + 128, y + h - 58);
+    ctx.lineTo(x + 178, y + h - 84); ctx.lineTo(x + w, y + h - 52); ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(5,8,18,0.9)"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(x + 196, y + h); ctx.quadraticCurveTo(x + 190, y + 130, x + 168, y + 84); ctx.stroke();
+    ctx.lineWidth = 3;
+    for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) {
+      ctx.beginPath(); ctx.moveTo(x + 168, y + 84);
+      ctx.quadraticCurveTo(x + 168 + Math.sin(a) * 52, y + 84 - 26 - Math.cos(a) * 10,
+        x + 168 + Math.sin(a) * 84, y + 84 + Math.abs(a) * 26);
+      ctx.stroke();
+    }
+  } else {
   const sky = ctx.createLinearGradient(0, y, 0, y + h);
   sky.addColorStop(0, PALETTE.duskSkyTop);
   sky.addColorStop(1, PALETTE.duskSkyBottom);
@@ -64,6 +106,7 @@ function drawWindow(ctx) {
     ctx.quadraticCurveTo(x + 168 + Math.sin(a) * 52, y + 84 - 26 - Math.cos(a) * 10,
       x + 168 + Math.sin(a) * 84, y + 84 + Math.abs(a) * 26);
     ctx.stroke();
+  }
   }
   // frame and cross bars
   ctx.strokeStyle = PALETTE.woodBenchDark; ctx.lineWidth = 12;
@@ -104,6 +147,8 @@ function drawShelf(ctx, S) {
   if (S.flags.tinOpened) {
     ctx.fillStyle = "rgba(0,0,0,0.25)";
     roundRect(ctx, x + 18, y + 6, 86, 58, 8); ctx.fill();
+    // the key still sleeps in the open tin until Sari takes it
+    if (!S.flags.keyTaken) drawKeyIcon(ctx, x + 61, y + 34);
   }
 }
 
@@ -249,16 +294,17 @@ function drawRadio(ctx, S) {
     ctx.beginPath(); ctx.arc(kx, y + 138, 7, 0, Math.PI * 2); ctx.fill();
   }
   if (S.flags.broadcastOn) {
-    // broadcast waves rolling out of the speaker, wayang on the air
-    ctx.strokeStyle = "rgba(255,217,138,0.8)"; ctx.lineWidth = 3;
-    for (const r of [76, 92, 108]) {
+    // broadcast waves rolling out of the speaker, wayang on the air —
+    // big and unmistakable at dossier scale, so the climax reads
+    ctx.strokeStyle = "rgba(255,217,138,0.95)"; ctx.lineWidth = 6;
+    for (const r of [82, 104, 126, 148]) {
       ctx.beginPath(); ctx.arc(x + 82, y + 100, r, -0.9, 0.9); ctx.stroke();
     }
-    // music drifting out of the speaker
-    ctx.fillStyle = "rgba(255,217,138,0.95)";
-    ctx.font = "bold 30px Georgia, serif"; ctx.textAlign = "center";
+    // music drifting out of the speaker — large notes, hard to miss
+    ctx.fillStyle = "rgba(255,217,138,0.98)";
+    ctx.font = "bold 46px Georgia, serif"; ctx.textAlign = "center";
     const t = S.animTick;
-    for (const [nx, ny, ch] of [[x + 40, y + 30, "♪"], [x + 96, y - 6, "♫"], [x + 140, y + 44, "♪"]]) {
+    for (const [nx, ny, ch] of [[x + 28, y + 22, "♪"], [x + 96, y - 22, "♫"], [x + 152, y + 36, "♪"], [x + 176, y - 8, "♫"]]) {
       const bob = Math.sin(t / 18 + nx) * 5;
       ctx.fillText(ch, nx, ny + bob);
     }
@@ -346,12 +392,21 @@ function drawFloorAndMat(ctx) {
 }
 
 function drawLampGlow(ctx, S) {
-  const lit = S.flags.broadcastOn ? 0.30 : 0.22;
+  // warmer and stronger once the broadcast is on the air
+  const lit = S.flags.broadcastOn ? 0.38 : 0.22;
   const g = ctx.createRadialGradient(640, 40, 60, 640, 40, 620);
   g.addColorStop(0, `rgba(255,196,110,${lit})`);
   g.addColorStop(1, "rgba(255,196,110,0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, GAME_W, SCENE_H);
+  // a warm halo hugging the radio itself while it broadcasts
+  if (S.flags.broadcastOn) {
+    const rg = ctx.createRadialGradient(850, 368, 20, 850, 368, 260);
+    rg.addColorStop(0, "rgba(255,190,90,0.28)");
+    rg.addColorStop(1, "rgba(255,190,90,0)");
+    ctx.fillStyle = rg;
+    ctx.fillRect(560, 108, 580, 520);
+  }
   // hanging lamp
   ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(640, 0); ctx.lineTo(640, 34); ctx.stroke();
